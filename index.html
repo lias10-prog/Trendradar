@@ -1,92 +1,169 @@
-#!/usr/bin/env python3
-"""Trendradar: sammelt Roblox-Spielerzahlen und berechnet das Wachstum.
-
-Läuft automatisch über GitHub Actions (alle 6 Stunden). Nur Standardbibliothek.
-Schreibt history.json (alle Messpunkte) und daten.json (Top-Liste für die Seite).
-"""
-import json, time, uuid, pathlib, urllib.parse, urllib.request
-
-KEYWORDS = ["obby", "tycoon", "simulator", "horror", "tower defense", "scooter",
-            "roleplay", "fighting", "anime", "survival", "racing", "brainrot"]
-EXTRA_IDS = []          # Universe-IDs, die immer beobachtet werden sollen
-MIN_PLAYERS = 200       # darunter ist Wachstum in Prozent nur Rauschen
-TOP_N = 40
-KEEP_DAYS = 31          # so lange werden Messpunkte aufbewahrt
-
-HISTORY = pathlib.Path("history.json")
-OUT = pathlib.Path("daten.json")
-
-
-def get(url):
-    req = urllib.request.Request(url, headers={"User-Agent": "Trendradar/0.2"})
-    with urllib.request.urlopen(req, timeout=20) as r:
-        return json.load(r)
-
-
-def discover():
-    ids = set(EXTRA_IDS)
-    for kw in KEYWORDS:
-        q = urllib.parse.urlencode(
-            {"searchQuery": kw, "sessionId": str(uuid.uuid4()), "pageType": "all"})
-        try:
-            data = get("https://apis.roblox.com/search-api/omni-search?" + q)
-        except Exception as e:
-            print(f"Suche '{kw}' fehlgeschlagen: {e}")
-            continue
-        for group in data.get("searchResults", []):
-            for c in group.get("contents", []):
-                if c.get("universeId"):
-                    ids.add(int(c["universeId"]))
-        time.sleep(1)
-    return ids
-
-
-def details(ids):
-    ids = sorted(ids)
-    result = []
-    for i in range(0, len(ids), 100):
-        chunk = ",".join(map(str, ids[i:i + 100]))
-        try:
-            result.extend(get("https://games.roblox.com/v1/games?universeIds=" + chunk).get("data", []))
-        except Exception as e:
-            print(f"Abruf fehlgeschlagen: {e}")
-        time.sleep(1)
-    return result
-
-
-def main():
-    history = json.loads(HISTORY.read_text()) if HISTORY.exists() else {"games": {}}
-    games = history["games"]
-    now = int(time.time())
-
-    for g in details(discover() | {int(k) for k in games}):
-        e = games.setdefault(str(g["id"]), {"points": []})
-        e["name"] = g.get("name", "?")
-        e["genre"] = g.get("genre") or "Spiel"
-        e["points"].append([now, int(g.get("playing", 0))])
-        e["points"] = [p for p in e["points"] if p[0] >= now - KEEP_DAYS * 86400]
-
-    HISTORY.write_text(json.dumps(history, ensure_ascii=False, separators=(",", ":")))
-
-    rows = []
-    for uid, e in games.items():
-        pts = e["points"]
-        if not pts or pts[-1][0] != now or pts[-1][1] < MIN_PLAYERS:
-            continue  # nur Spiele, die in diesem Lauf gemessen wurden
-        cur = pts[-1][1]
-        older = [p for p in pts if p[0] <= now - 20 * 3600]
-        growth = None  # None = noch keine Messung von vor ca. 24 Stunden
-        if older:
-            base = older[-1][1]
-            growth = round((cur - base) / max(base, 1) * 100)
-        rows.append({"id": int(uid), "n": e["name"], "p": "roblox", "t": e["genre"],
-                     "now": cur, "g": growth, "h": pts})
-
-    rows.sort(key=lambda r: (r["g"] is None, -(r["g"] or 0), -r["now"]))
-    OUT.write_text(json.dumps({"updated": now, "games": rows[:TOP_N]},
-                              ensure_ascii=False, separators=(",", ":")))
-    print(f"{len(games)} Spiele beobachtet, {len(rows[:TOP_N])} in daten.json")
-
-
-if __name__ == "__main__":
-    main()
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<title>Trendradar – was gerade explodiert</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@500;800&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#f6f3ff;--card:#fff;--ink:#1c1740;--mute:#625d86;--line:#e3def6;--brand:#6a4bff;--brand2:#ff4d9d;--up:#0a8f5f;--down:#d92d54;--rb:#0fa89a;--tt:#ff4d9d;color-scheme:light}
+@media(prefers-color-scheme:dark){:root{--bg:#0e0b22;--card:#191540;--ink:#f1efff;--mute:#a29dcc;--line:#2d2760;--brand:#9a85ff;--brand2:#ff7ab8;--up:#3ee0a1;--down:#ff6b8a;--rb:#3fd9c9;--tt:#ff7ab8;color-scheme:dark}}
+*{box-sizing:border-box}
+html{height:100%;scroll-padding-top:env(safe-area-inset-top,0px)}
+body{margin:0;min-height:100%;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);color:var(--ink);font:16px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif;background:radial-gradient(50rem 28rem at 90% -8%,color-mix(in srgb,var(--brand) 24%,transparent),transparent),radial-gradient(36rem 24rem at -8% 8%,color-mix(in srgb,var(--brand2) 18%,transparent),transparent),var(--bg);background-repeat:no-repeat}
+main{max-width:920px;margin:0 auto;padding:40px 20px 60px}
+h1{font:800 clamp(2.8rem,10vw,5rem)/.92 "Bricolage Grotesque",system-ui,sans-serif;letter-spacing:-.035em;margin:18px 0 14px;background:linear-gradient(90deg,var(--brand),var(--brand2));-webkit-background-clip:text;background-clip:text;color:transparent;-webkit-text-fill-color:transparent}
+.lead{color:var(--mute);font-size:1.1rem;max-width:46ch;margin:0 0 28px}
+.status{display:inline-flex;align-items:center;gap:8px;background:var(--card);border:1px solid var(--line);border-radius:999px;padding:6px 14px;font-size:.85rem;color:var(--mute)}
+.dot{width:9px;height:9px;border-radius:50%;background:#e5a800}.live .dot{background:var(--up);box-shadow:0 0 0 4px color-mix(in srgb,var(--up) 25%,transparent)}
+.bar{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin:0 0 20px}
+.chips{display:flex;gap:8px;flex-wrap:wrap}
+button{font:inherit;color:inherit}
+button.chip{font-weight:700;border:1px solid var(--line);background:var(--card);padding:8px 18px;border-radius:999px;cursor:pointer}
+button.chip[aria-pressed="true"]{background:linear-gradient(90deg,var(--brand),var(--brand2));color:#fff;border-color:transparent}
+button.chip:disabled{opacity:.4;cursor:not-allowed}
+select{font:inherit;margin-left:auto;padding:8px 12px;border-radius:12px;border:1px solid var(--line);background:var(--card);color:var(--ink)}
+:focus-visible{outline:3px solid var(--brand2);outline-offset:2px}
+#list{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,400px),1fr));gap:14px}
+.card{display:grid;grid-template-columns:auto 1fr auto;gap:14px;align-items:center;text-align:left;background:var(--card);border:1px solid var(--line);border-radius:18px;padding:16px;cursor:pointer;transition:transform .15s,box-shadow .15s}
+.card:hover{transform:translateY(-3px);box-shadow:0 12px 28px -14px color-mix(in srgb,var(--brand) 60%,transparent)}
+.rank{font:800 1.5rem/1 "Bricolage Grotesque",system-ui,sans-serif;color:var(--mute);min-width:1.6ch}
+.name{display:block;font-weight:700;font-size:1.05rem;overflow-wrap:anywhere}
+.meta{display:block;color:var(--mute);font-size:.85rem}
+.tag{display:inline-block;font-size:.72rem;font-weight:800;padding:1px 9px;border-radius:999px;margin-bottom:4px;color:#fff}
+.tag.roblox{background:var(--rb);color:#05322e}.tag.tiktok{background:var(--tt);color:#3a0020}
+.side{text-align:right}
+.g{display:block;font:800 1.45rem/1.1 "Bricolage Grotesque",system-ui,sans-serif}
+.g.up{color:var(--up)}.g.down{color:var(--down)}.g.new{color:var(--brand);font-size:1.1rem}
+svg.sp{width:92px;height:28px;display:block;margin-left:auto;margin-top:4px}
+svg.sp polyline{fill:none;stroke:var(--brand);stroke-width:2.2;stroke-linejoin:round;stroke-linecap:round}
+.empty{color:var(--mute);padding:24px;text-align:center}
+footer{color:var(--mute);font-size:.85rem;margin-top:30px}
+dialog{border:0;border-radius:22px;padding:0;width:min(680px,94vw);background:var(--card);color:var(--ink);box-shadow:0 30px 80px -20px rgba(0,0,0,.5)}
+dialog::backdrop{background:rgba(10,8,30,.62);backdrop-filter:blur(4px)}
+.dh{display:flex;gap:12px;align-items:flex-start;justify-content:space-between;padding:22px 22px 6px}
+.dh h2{font:800 1.5rem/1.15 "Bricolage Grotesque",system-ui,sans-serif;margin:4px 0 0;overflow-wrap:anywhere}
+.x{border:1px solid var(--line);background:none;border-radius:50%;width:38px;height:38px;cursor:pointer;font-size:1.1rem;flex:none}
+.db{padding:6px 22px 22px}
+.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin:12px 0}
+.stat{background:color-mix(in srgb,var(--brand) 8%,transparent);border-radius:14px;padding:10px 12px}
+.stat span{display:block;font-size:.75rem;color:var(--mute)}.stat b{font:800 1.15rem "Bricolage Grotesque",system-ui,sans-serif}
+.rng{display:flex;gap:8px;margin-bottom:6px}
+#read{min-height:1.5em;font-weight:600;font-size:.92rem;margin:6px 0 2px}
+#chart svg{width:100%;height:auto;display:block;touch-action:pan-y;cursor:crosshair}
+#chart .gr line{stroke:var(--line);stroke-width:1}
+#chart text{fill:var(--mute);font-size:11px}
+#chart .ln{fill:none;stroke:var(--brand);stroke-width:3;stroke-linejoin:round;stroke-linecap:round}
+#chart .vl{stroke:var(--brand2);stroke-width:1.5;stroke-dasharray:4 3}
+#chart .dt{fill:var(--brand2);stroke:var(--card);stroke-width:3}
+@media(max-width:520px){select{margin-left:0;width:100%}.card{grid-template-columns:auto 1fr}.side{grid-column:1/-1;display:flex;justify-content:space-between;align-items:center}svg.sp{margin:0}}
+</style>
+</head>
+<body>
+<main>
+<div class="status" id="status"><span class="dot"></span><span id="st">Lade Daten…</span></div>
+<h1>Trendradar</h1>
+<p class="lead">Nicht was am größten ist, sondern was gerade am schnellsten wächst. Tippe auf ein Spiel für den Verlauf.</p>
+<div class="bar">
+<div class="chips" role="group" aria-label="Plattform">
+<button class="chip" data-p="all" aria-pressed="true">Alle</button>
+<button class="chip" data-p="roblox" aria-pressed="false">Roblox</button>
+<button class="chip" data-p="tiktok" aria-pressed="false">TikTok</button>
+</div>
+<select id="sort" aria-label="Sortieren nach"><option value="growth">Sortiert nach Wachstum</option><option value="size">Sortiert nach Größe</option></select>
+</div>
+<div id="list"></div>
+<footer>Wachstum = Veränderung in den letzten rund 24 Stunden. Die Daten werden automatisch alle 6 Stunden erneuert.</footer>
+</main>
+<dialog id="dlg" aria-labelledby="dt">
+<div class="dh"><div><span id="dtag"></span><h2 id="dt"></h2></div><button class="x" id="close" aria-label="Schließen">✕</button></div>
+<div class="db">
+<div class="stats" id="stats"></div>
+<div class="rng"><button class="chip" id="r7" aria-pressed="true">7 Tage</button><button class="chip" id="r30" aria-pressed="false">30 Tage</button></div>
+<div id="read"></div>
+<div id="chart"></div>
+</div>
+</dialog>
+<script>
+var S=[
+{n:"Tower Rush Tycoon",p:"roblox",t:"Tycoon",now:48200,g:312,s:[3,4,4,6,9,20,48]},
+{n:"Dodge the Banana",p:"roblox",t:"Obby",now:21500,g:188,s:[2,2,3,3,5,9,21]},
+{n:"Scooter Garage 3000",p:"roblox",t:"Simulator",now:15900,g:141,s:[4,5,5,6,7,10,16]},
+{n:"Pet Bakery",p:"roblox",t:"Simulator",now:92000,g:37,s:[60,64,70,72,78,85,92]},
+{n:"Last Lobby Standing",p:"roblox",t:"Shooter",now:130400,g:9,s:[120,122,125,124,128,129,130]},
+{n:"Midnight Hide & Seek",p:"roblox",t:"Horror",now:8700,g:96,s:[2,3,3,4,5,7,9]},
+{n:"#schulweg-challenge",p:"tiktok",t:"Hashtag",now:52000,g:274,s:[3,4,5,8,14,25,52]},
+{n:"Sound: Slow Glitch Remix",p:"tiktok",t:"Sound",now:310000,g:63,s:[120,150,170,200,230,270,310]},
+{n:"#roller-umbau",p:"tiktok",t:"Hashtag",now:18400,g:158,s:[4,5,6,8,10,13,18]},
+{n:"Format: 3 Fakten in 10 Sekunden",p:"tiktok",t:"Format",now:67000,g:22,s:[48,52,55,58,61,64,67]},
+{n:"#glow-up-montag",p:"tiktok",t:"Hashtag",now:240000,g:5,s:[230,232,235,236,238,239,240]},
+{n:"Sound: Retro Dial Tone",p:"tiktok",t:"Sound",now:9300,g:121,s:[2,2,3,4,5,7,9]}
+].map(function(d){var t=Math.floor(Date.now()/1000),k=d.now/d.s[6],h=[],i;
+for(i=0;i<23;i++)h.push([t-(29-i)*86400,Math.round(d.s[0]*k*(1+.06*Math.sin(i*1.7+d.now%7)))]);
+d.s.forEach(function(v,j){h.push([t-(6-j)*86400,Math.round(v*k)])});d.h=h;return d});
+var DATA=S,plat="all",range=7,cur=null,W=640,H=260;
+var $=function(s){return document.querySelector(s)},list=$("#list"),sortEl=$("#sort"),dlg=$("#dlg");
+function esc(s){return String(s).replace(/[&<>"']/g,function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]})}
+function fmt(n){return Math.round(n).toLocaleString("de-DE")}
+function sh(n){return n>=1e6?(n/1e6).toFixed(1).replace(".",",")+" Mio.":n>=1e4?Math.round(n/1e3)+" Tsd.":fmt(n)}
+function day(t){return new Date(t*1000).toLocaleDateString("de-DE",{day:"numeric",month:"short"})}
+function when(t){return new Date(t*1000).toLocaleString("de-DE",{weekday:"short",day:"numeric",month:"short",hour:"2-digit",minute:"2-digit"})}
+function unit(d){return d.p==="roblox"?" Spieler":" Videos pro Tag"}
+function tag(d){return '<span class="tag '+d.p+'">'+(d.p==="roblox"?"Roblox":"TikTok")+'</span>'}
+function gl(g){return g===null?'<b class="g new">neu</b>':g>=0?'<b class="g up">▲ '+g+' %</b>':'<b class="g down">▼ '+Math.abs(g)+' %</b>'}
+function spark(h){var e=h[h.length-1][0],p=h.filter(function(x){return x[0]>=e-7*86400});if(p.length<2)return"";
+var v=p.map(function(x){return x[1]}),m=Math.max.apply(null,v),k=Math.min.apply(null,v),r=m-k||1;
+return '<svg class="sp" viewBox="0 0 92 28" aria-hidden="true"><polyline points="'+p.map(function(x,i){return (i/(p.length-1)*92).toFixed(1)+","+(26-(x[1]-k)/r*24).toFixed(1)}).join(" ")+'"/></svg>'}
+function render(){
+var k=sortEl.value,rows=DATA.filter(function(d){return plat==="all"||d.p===plat});
+rows.sort(function(a,b){return k==="size"?b.now-a.now:((a.g===null)-(b.g===null))||((b.g||0)-(a.g||0))||(b.now-a.now)});
+if(!rows.length){list.innerHTML='<p class="empty">Keine Treffer für diese Auswahl.</p>';return}
+list.innerHTML=rows.map(function(d,i){
+return '<button class="card" data-i="'+DATA.indexOf(d)+'"><span class="rank">'+(i+1)+'</span><span>'+tag(d)+'<span class="name">'+esc(d.n)+'</span><span class="meta">'+esc(d.t)+' · '+fmt(d.now)+unit(d)+'</span></span><span class="side">'+gl(d.g)+spark(d.h)+'</span></button>'}).join("");
+}
+function draw(){
+var d=cur,last=d.h[d.h.length-1][0],pts=d.h.filter(function(p){return p[0]>=last-range*86400}),
+v=pts.map(function(p){return p[1]}),hi=Math.max.apply(null,v),lo=Math.min.apply(null,v);
+$("#dtag").innerHTML=tag(d);$("#dt").textContent=d.n;
+$("#r7").setAttribute("aria-pressed",range===7);$("#r30").setAttribute("aria-pressed",range===30);
+var ch=pts.length>1?Math.round((v[v.length-1]-v[0])/Math.max(v[0],1)*100):null;
+$("#stats").innerHTML='<div class="stat"><span>Aktuell</span><b>'+fmt(d.now)+'</b></div><div class="stat"><span>Höchstwert</span><b>'+fmt(hi)+'</b></div><div class="stat"><span>Veränderung</span>'+(ch===null?"<b>–</b>":gl(ch))+'</div>';
+var box=$("#chart"),rd=$("#read");
+if(pts.length<2){rd.textContent="";box.innerHTML='<p class="empty">Für eine Kurve gibt es noch zu wenige Messwerte. Schau später noch einmal vorbei.</p>';return}
+var L=54,R=14,T=14,B=30,sp=hi-lo||Math.max(hi,1)*.2,y0=lo-sp*.12,y1=hi+sp*.12,a=pts[0][0],z=pts[pts.length-1][0],
+X=function(t){return L+(t-a)/(z-a||1)*(W-L-R)},Y=function(x){return T+(1-(x-y0)/(y1-y0))*(H-T-B)},
+ln=pts.map(function(p,i){return (i?"L":"M")+X(p[0]).toFixed(1)+" "+Y(p[1]).toFixed(1)}).join(""),
+ar=ln+"L"+X(z).toFixed(1)+" "+(H-B)+"L"+X(a).toFixed(1)+" "+(H-B)+"Z",gr="",i;
+for(i=0;i<4;i++){var q=y0+(y1-y0)*i/3,yy=Y(q);gr+='<line x1="'+L+'" x2="'+(W-R)+'" y1="'+yy.toFixed(1)+'" y2="'+yy.toFixed(1)+'"/><text x="'+(L-8)+'" y="'+(yy+4).toFixed(1)+'" text-anchor="end">'+sh(q)+'</text>'}
+var xl="";[0,.5,1].forEach(function(f){xl+='<text x="'+(L+f*(W-L-R))+'" y="'+(H-8)+'" text-anchor="'+(f===0?"start":f===1?"end":"middle")+'">'+day(a+(z-a)*f)+'</text>'});
+box.innerHTML='<svg viewBox="0 0 '+W+' '+H+'" role="img" aria-label="Verlauf der letzten '+range+' Tage"><defs><linearGradient id="ag" x1="0" y1="0" x2="0" y2="1"><stop offset="0" style="stop-color:var(--brand);stop-opacity:.35"/><stop offset="1" style="stop-color:var(--brand);stop-opacity:0"/></linearGradient></defs><g class="gr">'+gr+'</g>'+xl+'<path d="'+ar+'" fill="url(#ag)"/><path class="ln" d="'+ln+'"/><line class="vl" id="vl" y1="'+T+'" y2="'+(H-B)+'"/><circle class="dt" id="dot" r="6"/></svg>';
+var svg=box.querySelector("svg");
+function show(i){var p=pts[i],x=X(p[0]);$("#vl").setAttribute("x1",x);$("#vl").setAttribute("x2",x);$("#dot").setAttribute("cx",x);$("#dot").setAttribute("cy",Y(p[1]));rd.textContent=when(p[0])+" · "+fmt(p[1])+unit(d)}
+function at(e){var r=svg.getBoundingClientRect(),x=(e.clientX-r.left)/r.width*W,b=0;pts.forEach(function(p,j){if(Math.abs(X(p[0])-x)<Math.abs(X(pts[b][0])-x))b=j});show(b)}
+svg.addEventListener("pointermove",at);svg.addEventListener("pointerdown",at);svg.addEventListener("pointerleave",function(){show(pts.length-1)});
+show(pts.length-1);
+}
+list.addEventListener("click",function(e){var b=e.target.closest(".card");if(b){cur=DATA[+b.dataset.i];draw();dlg.showModal()}});
+$("#r7").onclick=function(){range=7;draw()};$("#r30").onclick=function(){range=30;draw()};
+$("#close").onclick=function(){dlg.close()};
+dlg.addEventListener("click",function(e){if(e.target===dlg)dlg.close()});
+document.querySelectorAll(".chip[data-p]").forEach(function(b){b.addEventListener("click",function(){
+plat=b.dataset.p;document.querySelectorAll(".chip[data-p]").forEach(function(c){c.setAttribute("aria-pressed",c===b)});render()})});
+sortEl.addEventListener("change",render);
+function status(t,live){$("#st").textContent=t;$("#status").className="status"+(live?" live":"")}
+render();status("Beispieldaten werden geladen…",false);
+// Echte Daten: daten.json liegt neben dieser Datei und wird automatisch erneuert.
+fetch("daten.json?"+Date.now(),{cache:"no-store"}).then(function(r){if(!r.ok)throw new Error("fehlt");return r.json()}).then(function(j){
+var g=(Array.isArray(j)?j:j.games||[]).filter(function(d){return d.h&&d.h.length});
+if(!g.length)throw new Error("leer");
+DATA=g;
+document.querySelectorAll(".chip[data-p]").forEach(function(c){if(c.dataset.p!=="all"&&!DATA.some(function(d){return d.p===c.dataset.p})){c.disabled=true;c.title="Dafür gibt es noch keine Daten."}});
+if(plat!=="all"&&!DATA.some(function(d){return d.p===plat})){plat="all";document.querySelectorAll(".chip[data-p]").forEach(function(c){c.setAttribute("aria-pressed",c.dataset.p==="all")})}
+var u=j.updated?" · Stand "+new Date(j.updated*1000).toLocaleString("de-DE",{dateStyle:"medium",timeStyle:"short"}):"";
+var fresh=DATA.every(function(d){return d.g===null});
+status("Live-Daten"+u+(fresh?" · Wachstum folgt nach der nächsten Messung":""),true);render();
+}).catch(function(e){status(e.message==="leer"?"Beispieldaten · Die erste Messung läuft noch":"Beispieldaten · daten.json nicht gefunden",false);render()});
+</script>
+</body>
+</html>
