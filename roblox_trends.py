@@ -4,53 +4,101 @@
 Läuft automatisch über GitHub Actions (alle 6 Stunden). Nur Standardbibliothek.
 Schreibt history.json (alle Messpunkte) und daten.json (Top-Liste für die Seite).
 """
-import json, time, uuid, pathlib, urllib.parse, urllib.request
+import json, sys, time, uuid, pathlib, urllib.error, urllib.parse, urllib.request
 
-KEYWORDS = ["obby", "tycoon", "simulator", "horror", "tower defense", "scooter",
-            "roleplay", "fighting", "anime", "survival", "racing", "brainrot"]
+# Charts-Listen von Roblox (Trending, aufstrebende Spiele usw.)
+SORTS = ["top-trending", "up-and-coming", "top-playing-now",
+         "top-revisited", "fun-with-friends"]
+# Zusätzliche Suchbegriffe (die Suche wird von Roblox schnell gebremst)
+KEYWORDS = ["obby", "tycoon", "simulator", "horror", "anime", "brainrot"]
 EXTRA_IDS = []          # Universe-IDs, die immer beobachtet werden sollen
 MIN_PLAYERS = 200       # darunter ist Wachstum in Prozent nur Rauschen
 TOP_N = 40
 KEEP_DAYS = 31          # so lange werden Messpunkte aufbewahrt
+CHUNK = 50              # so viele Spiele pro Abfrage
 
+EXPLORE = "https://apis.roblox.com/explore-api/v1/"
 HISTORY = pathlib.Path("history.json")
 OUT = pathlib.Path("daten.json")
 
 
 def get(url):
-    req = urllib.request.Request(url, headers={"User-Agent": "Trendradar/0.2"})
+    req = urllib.request.Request(url, headers={"User-Agent": "Trendradar/0.4"})
     with urllib.request.urlopen(req, timeout=20) as r:
         return json.load(r)
 
 
+def collect(obj, found):
+    """Sucht überall in der Antwort nach universeId-Feldern."""
+    if isinstance(obj, dict):
+        if obj.get("universeId"):
+            try:
+                found.add(int(obj["universeId"]))
+            except (TypeError, ValueError):
+                pass
+        for v in obj.values():
+            collect(v, found)
+    elif isinstance(obj, list):
+        for v in obj:
+            collect(v, found)
+
+
 def discover():
     ids = set(EXTRA_IDS)
+    base = "sessionId=" + str(uuid.uuid4()) + "&device=computer&country=all"
+
+    try:
+        collect(get(EXPLORE + "get-sorts?" + base), ids)
+    except Exception as e:
+        print(f"get-sorts fehlgeschlagen: {e}")
+    for sort in SORTS:
+        try:
+            collect(get(EXPLORE + "get-sort-content?" + base + "&sortId=" + sort), ids)
+        except Exception as e:
+            print(f"Chart '{sort}' fehlgeschlagen: {e}")
+        time.sleep(1)
+    print(f"Charts: {len(ids)} Spiele gefunden")
+
     for kw in KEYWORDS:
         q = urllib.parse.urlencode(
             {"searchQuery": kw, "sessionId": str(uuid.uuid4()), "pageType": "all"})
         try:
-            data = get("https://apis.roblox.com/search-api/omni-search?" + q)
+            collect(get("https://apis.roblox.com/search-api/omni-search?" + q), ids)
+        except urllib.error.HTTPError as e:
+            if e.code == 429:
+                print("Suche wird von Roblox gebremst (429), der Rest wird übersprungen.")
+                break
+            print(f"Suche '{kw}' fehlgeschlagen: {e}")
         except Exception as e:
             print(f"Suche '{kw}' fehlgeschlagen: {e}")
-            continue
-        for group in data.get("searchResults", []):
-            for c in group.get("contents", []):
-                if c.get("universeId"):
-                    ids.add(int(c["universeId"]))
-        time.sleep(1)
+        time.sleep(3)
+    print(f"Gesamt nach Suche: {len(ids)} Spiele")
     return ids
+
+
+def fetch_ids(ids):
+    """Holt Spieldaten; bei Fehler 400 wird die Gruppe halbiert."""
+    url = "https://games.roblox.com/v1/games?universeIds=" + ",".join(map(str, ids))
+    try:
+        data = get(url).get("data", [])
+        time.sleep(1)
+        return data
+    except urllib.error.HTTPError as e:
+        if e.code == 400 and len(ids) > 1:
+            mid = len(ids) // 2
+            return fetch_ids(ids[:mid]) + fetch_ids(ids[mid:])
+        print(f"Abruf fehlgeschlagen ({len(ids)} Spiele): {e}")
+        return []
+    except Exception as e:
+        print(f"Abruf fehlgeschlagen ({len(ids)} Spiele): {e}")
+        return []
 
 
 def details(ids):
     ids = sorted(ids)
     result = []
-    for i in range(0, len(ids), 100):
-        chunk = ",".join(map(str, ids[i:i + 100]))
-        try:
-            result.extend(get("https://games.roblox.com/v1/games?universeIds=" + chunk).get("data", []))
-        except Exception as e:
-            print(f"Abruf fehlgeschlagen: {e}")
-        time.sleep(1)
+    for i in range(0, len(ids), CHUNK):
+        result.extend(fetch_ids(ids[i:i + CHUNK]))
     return result
 
 
@@ -59,7 +107,13 @@ def main():
     games = history["games"]
     now = int(time.time())
 
-    for g in details(discover() | {int(k) for k in games}):
+    fetched = details(discover() | {int(k) for k in games})
+    if not fetched:
+        print("FEHLER: Es konnten keine Spieldaten von Roblox abgerufen werden.")
+        sys.exit(1)
+    print(f"Spielerzahlen von {len(fetched)} Spielen abgerufen")
+
+    for g in fetched:
         e = games.setdefault(str(g["id"]), {"points": []})
         e["name"] = g.get("name", "?")
         e["genre"] = g.get("genre") or "Spiel"
