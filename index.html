@@ -1,119 +1,92 @@
-<!DOCTYPE html>
-<html lang="de">
-<head>
-<meta charset="utf-8">
-<title>Trendradar – was gerade explodiert</title>
-<meta name="claude:search" content="Trendradar zeigt Roblox-Spiele und TikTok-Hashtags, die gerade am stärksten wachsen. Man filtert nach Plattform und sortiert nach Wachstum oder Größe. Die Seite ist ein Prototyp mit Beispieldaten, ähnlich wie Trend-Dashboards für Creator.">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@500;800&display=swap" rel="stylesheet">
-<style>
-:root{--bg:#eef0f7;--card:#fff;--ink:#1b1f3b;--mute:#5d6285;--line:#d9dcec;--hot:#ff4d6d;--roblox:#12b5a6;--tiktok:#7a5cff;--warn:#fff3c4;--warnink:#5a4500;color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
-@media(prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#14172b;--card:#1e2240;--ink:#eef0ff;--mute:#9aa0c9;--line:#303659;--hot:#ff6b87;--roblox:#3fd9c9;--tiktok:#9d86ff;--warn:#3b3210;--warnink:#ffe9a0;color-scheme:dark}}
-:root[data-theme="dark"]{--bg:#14172b;--card:#1e2240;--ink:#eef0ff;--mute:#9aa0c9;--line:#303659;--hot:#ff6b87;--roblox:#3fd9c9;--tiktok:#9d86ff;--warn:#3b3210;--warnink:#ffe9a0;color-scheme:dark}
-html{scroll-padding-top:env(safe-area-inset-top,0px)}
-*{box-sizing:border-box}
-body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif}
-main{max-width:860px;margin:0 auto;padding:32px 20px 56px}
-h1{font:800 clamp(2.4rem,8vw,4.2rem)/.95 "Bricolage Grotesque",system-ui,sans-serif;letter-spacing:-.03em;margin:0 0 12px}
-.lead{color:var(--mute);max-width:52ch;margin:0 0 20px}
-.note{background:var(--warn);color:var(--warnink);border-radius:10px;padding:10px 14px;font-size:.9rem;margin-bottom:24px}
-.bar{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-bottom:18px}
-.chips{display:flex;gap:8px;flex-wrap:wrap}
-button.chip{font:inherit;font-weight:600;border:2px solid var(--line);background:var(--card);color:var(--ink);padding:7px 16px;border-radius:999px;cursor:pointer}
-button.chip[aria-pressed="true"]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
-select{font:inherit;margin-left:auto;padding:8px 12px;border-radius:10px;border:2px solid var(--line);background:var(--card);color:var(--ink)}
-:focus-visible{outline:3px solid var(--hot);outline-offset:2px}
-ol{list-style:none;margin:0;padding:0;display:grid;gap:10px}
-li{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px 16px;display:grid;grid-template-columns:1fr auto;gap:6px 16px;align-items:center}
-.name{font-weight:700;font-size:1.05rem}
-.meta{color:var(--mute);font-size:.88rem}
-.tag{display:inline-block;font-size:.78rem;font-weight:700;padding:1px 9px;border-radius:999px;color:#fff;margin-right:8px;vertical-align:1px}
-.tag.roblox{background:var(--roblox);color:#06302c}.tag.tiktok{background:var(--tiktok)}
-.growth{font:800 1.6rem/1 "Bricolage Grotesque",system-ui,sans-serif;color:var(--hot);text-align:right}
-.track{grid-column:1/-1;height:8px;background:var(--line);border-radius:99px;overflow:hidden}
-.fill{height:100%;background:var(--hot);border-radius:99px}
-svg{width:96px;height:28px;display:block;margin-left:auto}
-svg polyline{fill:none;stroke:var(--ink);stroke-width:2;stroke-linejoin:round;stroke-linecap:round}
-button.chip:disabled{opacity:.45;cursor:not-allowed}
-.empty{color:var(--mute);padding:24px;text-align:center}
-footer{color:var(--mute);font-size:.85rem;margin-top:28px}
-@media(max-width:520px){select{margin-left:0;width:100%}}
-</style>
-</head>
-<body>
-<main>
-<h1>Trendradar</h1>
-<p class="lead">Nicht was am größten ist, sondern was gerade am schnellsten wächst. Auf Roblox und TikTok.</p>
-<div class="note" id="note"><strong>Beispieldaten:</strong> Die Seite lädt gerade die echten Daten.</div>
-<div class="bar">
-<div class="chips" role="group" aria-label="Plattform">
-<button class="chip" data-p="all" aria-pressed="true">Alle</button>
-<button class="chip" data-p="roblox" aria-pressed="false">Roblox</button>
-<button class="chip" data-p="tiktok" aria-pressed="false">TikTok</button>
-</div>
-<label class="meta" style="margin-left:auto">Sortieren nach
-<select id="sort"><option value="growth">Wachstum</option><option value="size">Größe</option></select></label>
-</div>
-<ol id="list"></ol>
-<footer>Wachstum = Veränderung in den letzten 24 Stunden. Die Kurve zeigt die letzten 7 Tage.</footer>
-</main>
-<script>
-// Datenquelle: später durch echte Daten ersetzen (gleiche Felder beibehalten).
-// now = Roblox: gleichzeitige Spieler, TikTok: neue Videos pro Tag
-var DATA=[
-{n:"Tower Rush Tycoon",p:"roblox",t:"Tycoon",now:48200,g:312,s:[3,4,4,6,9,20,48]},
-{n:"Dodge the Banana",p:"roblox",t:"Obby",now:21500,g:188,s:[2,2,3,3,5,9,21]},
-{n:"Scooter Garage 3000",p:"roblox",t:"Simulator",now:15900,g:141,s:[4,5,5,6,7,10,16]},
-{n:"Pet Bakery",p:"roblox",t:"Simulator",now:92000,g:37,s:[60,64,70,72,78,85,92]},
-{n:"Last Lobby Standing",p:"roblox",t:"Shooter",now:130400,g:9,s:[120,122,125,124,128,129,130]},
-{n:"Midnight Hide & Seek",p:"roblox",t:"Horror",now:8700,g:96,s:[2,3,3,4,5,7,9]},
-{n:"#schulweg-challenge",p:"tiktok",t:"Hashtag",now:52000,g:274,s:[3,4,5,8,14,25,52]},
-{n:"Sound: Slow Glitch Remix",p:"tiktok",t:"Sound",now:310000,g:63,s:[120,150,170,200,230,270,310]},
-{n:"#roller-umbau",p:"tiktok",t:"Hashtag",now:18400,g:158,s:[4,5,6,8,10,13,18]},
-{n:"Format: 3 Fakten in 10 Sekunden",p:"tiktok",t:"Format",now:67000,g:22,s:[48,52,55,58,61,64,67]},
-{n:"#glow-up-montag",p:"tiktok",t:"Hashtag",now:240000,g:5,s:[230,232,235,236,238,239,240]},
-{n:"Sound: Retro Dial Tone",p:"tiktok",t:"Sound",now:9300,g:121,s:[2,2,3,4,5,7,9]}
-];
-var plat="all",list=document.getElementById("list"),sortEl=document.getElementById("sort");
-function fmt(n){return n.toLocaleString("de-DE")}
-function spark(s){var m=Math.max.apply(null,s),k=Math.min.apply(null,s),r=m-k||1;
-return '<svg viewBox="0 0 96 28" aria-hidden="true"><polyline points="'+s.map(function(v,i){return (i*16)+","+(26-((v-k)/r)*24)}).join(" ")+'"/></svg>'}
-function render(){
-var rows=DATA.filter(function(d){return plat==="all"||d.p===plat});
-var key=sortEl.value==="growth"?"g":"now";
-rows.sort(function(a,b){return b[key]-a[key]});
-if(!rows.length){list.innerHTML='<li class="empty">Keine Treffer für diese Auswahl.</li>';return}
-var max=Math.max.apply(null,rows.map(function(d){return d.g}));
-list.innerHTML=rows.map(function(d){
-var unit=d.p==="roblox"?"Spieler gerade":"neue Videos pro Tag";
-return '<li><div><span class="tag '+d.p+'">'+(d.p==="roblox"?"Roblox":"TikTok")+'</span><span class="name">'+d.n+'</span>'+
-'<div class="meta">'+d.t+' · '+fmt(d.now)+' '+unit+'</div></div>'+
-'<div><div class="growth">+'+d.g+' %</div>'+spark(d.s)+'</div>'+
-'<div class="track"><div class="fill" style="width:'+Math.max(3,d.g/max*100)+'%"></div></div></li>'}).join("");
-}
-document.querySelectorAll(".chip").forEach(function(b){b.addEventListener("click",function(){
-plat=b.dataset.p;document.querySelectorAll(".chip").forEach(function(c){c.setAttribute("aria-pressed",c===b)});render()})});
-sortEl.addEventListener("change",render);
-render();
-// Echte Daten laden: daten.json liegt neben dieser Datei und wird vom Skript täglich erneuert.
-var note=document.getElementById("note");
-fetch("daten.json",{cache:"no-store"}).then(function(r){
-if(!r.ok)throw new Error("HTTP "+r.status);
-var stamp=r.headers.get("last-modified");
-return r.json().then(function(j){return {j:j,stamp:stamp}})
-}).then(function(x){
-if(!Array.isArray(x.j)||!x.j.length)throw new Error("leer");
-DATA=x.j;
-document.querySelectorAll(".chip").forEach(function(c){
-if(c.dataset.p!=="all"&&!DATA.some(function(d){return d.p===c.dataset.p})){c.disabled=true;c.title="Dafür gibt es noch keine Daten."}});
-if(plat!=="all"&&!DATA.some(function(d){return d.p===plat}))plat="all";
-var t=x.stamp?new Date(x.stamp).toLocaleString("de-DE",{dateStyle:"medium",timeStyle:"short"}):null;
-note.innerHTML="<strong>Live-Daten</strong>"+(t?" · Stand "+t:"");
-render();
-}).catch(function(){
-note.innerHTML="<strong>Beispieldaten:</strong> Die Datei daten.json wurde nicht gefunden. Alle Namen und Zahlen sind erfunden.";
-});
-</script>
-</body>
-</html>
+#!/usr/bin/env python3
+"""Trendradar: sammelt Roblox-Spielerzahlen und berechnet das Wachstum.
+
+Läuft automatisch über GitHub Actions (alle 6 Stunden). Nur Standardbibliothek.
+Schreibt history.json (alle Messpunkte) und daten.json (Top-Liste für die Seite).
+"""
+import json, time, uuid, pathlib, urllib.parse, urllib.request
+
+KEYWORDS = ["obby", "tycoon", "simulator", "horror", "tower defense", "scooter",
+            "roleplay", "fighting", "anime", "survival", "racing", "brainrot"]
+EXTRA_IDS = []          # Universe-IDs, die immer beobachtet werden sollen
+MIN_PLAYERS = 200       # darunter ist Wachstum in Prozent nur Rauschen
+TOP_N = 40
+KEEP_DAYS = 31          # so lange werden Messpunkte aufbewahrt
+
+HISTORY = pathlib.Path("history.json")
+OUT = pathlib.Path("daten.json")
+
+
+def get(url):
+    req = urllib.request.Request(url, headers={"User-Agent": "Trendradar/0.2"})
+    with urllib.request.urlopen(req, timeout=20) as r:
+        return json.load(r)
+
+
+def discover():
+    ids = set(EXTRA_IDS)
+    for kw in KEYWORDS:
+        q = urllib.parse.urlencode(
+            {"searchQuery": kw, "sessionId": str(uuid.uuid4()), "pageType": "all"})
+        try:
+            data = get("https://apis.roblox.com/search-api/omni-search?" + q)
+        except Exception as e:
+            print(f"Suche '{kw}' fehlgeschlagen: {e}")
+            continue
+        for group in data.get("searchResults", []):
+            for c in group.get("contents", []):
+                if c.get("universeId"):
+                    ids.add(int(c["universeId"]))
+        time.sleep(1)
+    return ids
+
+
+def details(ids):
+    ids = sorted(ids)
+    result = []
+    for i in range(0, len(ids), 100):
+        chunk = ",".join(map(str, ids[i:i + 100]))
+        try:
+            result.extend(get("https://games.roblox.com/v1/games?universeIds=" + chunk).get("data", []))
+        except Exception as e:
+            print(f"Abruf fehlgeschlagen: {e}")
+        time.sleep(1)
+    return result
+
+
+def main():
+    history = json.loads(HISTORY.read_text()) if HISTORY.exists() else {"games": {}}
+    games = history["games"]
+    now = int(time.time())
+
+    for g in details(discover() | {int(k) for k in games}):
+        e = games.setdefault(str(g["id"]), {"points": []})
+        e["name"] = g.get("name", "?")
+        e["genre"] = g.get("genre") or "Spiel"
+        e["points"].append([now, int(g.get("playing", 0))])
+        e["points"] = [p for p in e["points"] if p[0] >= now - KEEP_DAYS * 86400]
+
+    HISTORY.write_text(json.dumps(history, ensure_ascii=False, separators=(",", ":")))
+
+    rows = []
+    for uid, e in games.items():
+        pts = e["points"]
+        if not pts or pts[-1][0] != now or pts[-1][1] < MIN_PLAYERS:
+            continue  # nur Spiele, die in diesem Lauf gemessen wurden
+        cur = pts[-1][1]
+        older = [p for p in pts if p[0] <= now - 20 * 3600]
+        growth = None  # None = noch keine Messung von vor ca. 24 Stunden
+        if older:
+            base = older[-1][1]
+            growth = round((cur - base) / max(base, 1) * 100)
+        rows.append({"id": int(uid), "n": e["name"], "p": "roblox", "t": e["genre"],
+                     "now": cur, "g": growth, "h": pts})
+
+    rows.sort(key=lambda r: (r["g"] is None, -(r["g"] or 0), -r["now"]))
+    OUT.write_text(json.dumps({"updated": now, "games": rows[:TOP_N]},
+                              ensure_ascii=False, separators=(",", ":")))
+    print(f"{len(games)} Spiele beobachtet, {len(rows[:TOP_N])} in daten.json")
+
+
+if __name__ == "__main__":
+    main()
