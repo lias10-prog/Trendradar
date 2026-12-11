@@ -1,4 +1,3 @@
-!/usr/bin/env python3
 """Trendradar: sammelt Roblox-Spielerzahlen und berechnet das Wachstum.
 
 Läuft automatisch über GitHub Actions (alle 6 Stunden). Nur Standardbibliothek.
